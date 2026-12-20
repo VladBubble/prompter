@@ -31,17 +31,24 @@ input[type=checkbox]{width:26px;height:26px;accent-color:#e08a4a}
 #err{color:#ffb4a0;margin:0}
 #cam{position:fixed;inset:0;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
 #live{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
-#word{position:absolute;left:0;right:0;top:12%;text-align:center;padding:0 12px;font-weight:800;line-height:1.1;color:#fff;text-shadow:0 0 3px #000,0 2px 10px #000,0 0 22px #000;pointer-events:none;white-space:nowrap}
-#mood{font-size:.8em;min-height:1.15em;margin-bottom:.1em;text-shadow:none}
-#word.cue #base{font-size:1.7em;text-shadow:none}
-#cuebar{display:none;width:120px;height:6px;border-radius:3px;background:#fff5;margin:.25em auto 0;overflow:hidden}
-#word.cue #cuebar{display:block}
+#word{position:absolute;left:0;right:0;top:8%;text-align:center;padding:0 8px;pointer-events:none}
+#panel{display:block;padding:10px 14px 12px;border-radius:18px;background:rgba(0,0,0,.55);font-weight:800;line-height:1.05;color:#fff}
+.ln{white-space:nowrap}
+.w{display:inline-block;margin:0 .16em;vertical-align:top;text-align:center}
+.w b{display:block;font-weight:800}
+.w i{display:block;font-style:normal;font-weight:600;font-size:.46em;opacity:.7;margin-top:.12em;letter-spacing:.01em}
+.w.done b{color:#ffae45;opacity:.6}
+.w.cur b{background:linear-gradient(90deg,#ffae45 var(--p,0%),#fff var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.e{display:inline-block;vertical-align:top;font-size:.8em;margin-right:.1em}
+#cur.num{font-size:1.6em}
+.nx{font-size:.62em;font-weight:700;opacity:.6;margin-top:.5em}
+.nx .w i{display:none}
+#cuewrap{display:none}
+#word.cue #cuewrap{display:block}
+#word.cue #cur{display:none}
+#cueemo{font-size:1.9em;line-height:1.1}
+#cuebar{width:120px;height:6px;border-radius:3px;background:#fff5;margin:.3em auto 0;overflow:hidden}
 #cuebar i{display:block;height:100%;width:0;background:#ffae45}
-#next.cue{opacity:.9;text-shadow:none}
-#orig{font-size:.62em;font-weight:700;opacity:.92;margin-bottom:.12em}
-#say{position:relative;display:inline-block}
-#fill{position:absolute;left:0;top:0;width:0;overflow:hidden;white-space:nowrap;color:#ffae45;text-shadow:none}
-#next{font-size:.5em;font-weight:600;opacity:.6;margin-top:.3em}
 #mic{display:inline-block;width:10px;height:10px;border-radius:50%;background:#666;margin-right:6px;vertical-align:middle}
 #mic.on{background:#ffae45}
 #hit{position:absolute;inset:0 0 150px}
@@ -60,18 +67,18 @@ input[type=checkbox]{width:26px;height:26px;accent-color:#e08a4a}
   <textarea id="text" aria-label="Текст" placeholder="Вставь текст. Произношение: fined[файнд]. Эмоция над словами: {~😏}. Пауза с эмоцией: {😮 1.2}"></textarea>
   <div class="row"><button id="paste">Вставить</button><button id="clear">Очистить</button></div>
   <label>Скорость <input id="speed" type="range" min="60" max="220" step="5"><span id="speedv"></span></label>
-  <label>Размер слов <input id="size" type="range" min="26" max="72" step="2"><span id="sizev"></span></label>
-  <label>Показывать по 2 слова <input id="two" type="checkbox"></label>
+  <label>Размер слов <input id="size" type="range" min="22" max="60" step="2"><span id="sizev"></span></label>
+  <label>Слов в строке <input id="per" type="range" min="3" max="6" step="1"><span id="perv"></span></label>
   <label>Ждать, когда я молчу <input id="wait" type="checkbox"></label>
-  <label>Слово и произношение вместе <input id="pron" type="checkbox"></label>
-  <label>Показывать следующее слово <input id="nxt" type="checkbox"></label>
+  <label>Показывать произношение <input id="pron" type="checkbox"></label>
+  <label>Показывать следующие строки <input id="nxt" type="checkbox"></label>
   <p id="err" role="alert" hidden></p>
   <button id="open" class="main">Открыть камеру</button>
 </section>
 <section id="cam" hidden>
   <video id="live" autoplay muted playsinline></video>
   <div id="hit"></div>
-  <div id="word"><div id="mood"></div><div id="orig"></div><div id="say"><span id="base"></span><span id="fill" aria-hidden="true"></span></div><div id="cuebar"><i id="cuefill"></i></div><div id="next"></div></div>
+  <div id="word"><div id="panel"><div id="cur" class="ln"></div><div id="cuewrap"><div id="cueemo"></div><div id="cuebar"><i id="cuefill"></i></div></div><div id="n1" class="ln nx"></div><div id="n2" class="ln nx"></div></div></div>
   <div id="stat"><span id="mic"></span><span id="st"></span></div>
   <div id="bar"><button id="back">Текст</button><button id="rec" aria-label="Записать"></button><button id="hold">Пауза</button></div>
 </section>
@@ -84,7 +91,7 @@ input[type=checkbox]{width:26px;height:26px;accent-color:#e08a4a}
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('tp_'+k);return v===null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('tp_'+k,JSON.stringify(v))}catch{}}};
-const opt={speed:store.get('speed',100),size:store.get('size',44),two:store.get('two',false),wait:store.get('wait',true),pron:store.get('pron',true),nxt:store.get('nxt',true),y:store.get('y',12)};
+const opt={speed:store.get('speed',100),size:Math.min(60,store.get('size2',34)),per:store.get('per',4),wait:store.get('wait',true),pron:store.get('pron',true),nxt:store.get('nxt',true),y:store.get('y',12)};
 $('text').value=store.get('text','');
 // opened inside an app's built-in browser (Telegram etc.) -> jump to real Safari, the camera works properly only there
 const inApp=/iPhone|iPad|iPod/.test(navigator.userAgent)&&!/Safari\//.test(navigator.userAgent)&&!navigator.standalone;
@@ -99,10 +106,10 @@ if(inApp){
 // text can arrive in the link: .../#t=<encoded text> (the part after # never leaves the phone)
 try{const m=location.hash.match(/[#&]t=([^&]+)/);if(m){$('text').value=decodeURIComponent(m[1]);store.set('text',$('text').value);if(!inApp)history.replaceState(null,'',location.pathname)}}catch{}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-function showOpts(){for(const k of['speed','size']){$(k).value=opt[k]}$('speedv').textContent=opt.speed;$('sizev').textContent=opt.size;for(const k of['two','wait','pron','nxt'])$(k).checked=opt[k]}
+function showOpts(){for(const k of['speed','size','per']){$(k).value=opt[k];$(k+'v').textContent=opt[k]}for(const k of['wait','pron','nxt'])$(k).checked=opt[k]}
 showOpts();
-for(const k of['speed','size'])$(k).oninput=e=>{opt[k]=+e.target.value;store.set(k,opt[k]);showOpts()};
-for(const k of['two','wait','pron','nxt'])$(k).onchange=e=>{opt[k]=e.target.checked;store.set(k,opt[k])};
+for(const k of['speed','size','per'])$(k).oninput=e=>{opt[k]=+e.target.value;store.set(k==='size'?'size2':k,opt[k]);showOpts()};
+for(const k of['wait','pron','nxt'])$(k).onchange=e=>{opt[k]=e.target.checked;store.set(k,opt[k])};
 $('text').oninput=()=>store.set('text',$('text').value);
 $('clear').onclick=()=>{$('text').value='';store.set('text','');$('text').focus()};
 $('paste').onclick=async()=>{try{$('text').value=await navigator.clipboard.readText();store.set('text',$('text').value)}catch{fail('Нажми на поле и удерживай, потом «Вставить».')}};
@@ -131,38 +138,77 @@ function parse(src){
     }
     const l=out[out.length-1];if(l&&!l.cue)l.gap=Math.max(l.gap,.8);
   }
-  const parts=[];
-  for(let i=0;i<out.length;i++){
-    const a=out[i],b=out[i+1];
-    if(a.cue){parts.push(a);continue}
-    const pair=opt.two&&b&&!b.cue&&!a.gap;
-    const items=pair?[a,b]:[a]; if(pair)i++;
-    const word=items.map(x=>x.word).join(' '),say=items.map(x=>x.say).join(' ');
-    const len=items.reduce((s,x)=>s+Math.max(.6,Math.min(1.9,(x.say.replace(/[^\p{L}\p{N}]/gu,'').length+2)/7)),0);
-    parts.push({word,say,text:say,len,gap:items[items.length-1].gap,mood:a.mood});
+  for(const x of out)if(!x.cue)x.len=Math.max(.6,Math.min(1.9,(x.say.replace(/[^\p{L}\p{N}]/gu,'').length+2)/7));
+  return out;
+}
+// a normal teleprompter line: 3+ words, cut at the end of a sentence or a comma, never one lonely word
+function buildLines(parts,N){
+  // 1) sentences (a pause emoji is its own row)  2) glue very short ones to a neighbour  3) long ones -> equal rows
+  let cl=[],cur=[];
+  parts.forEach((p,k)=>{
+    if(p.cue){if(cur.length)cl.push({idx:cur,para:false});cur=[];cl.push({cue:true,idx:[k],para:true});return}
+    cur.push(k);
+    if(p.gap>=.55){cl.push({idx:cur,para:p.gap>=.8});cur=[]}
+  });
+  if(cur.length)cl.push({idx:cur,para:true});
+  for(let j=0;j<cl.length;j++){
+    const c=cl[j],n=cl[j+1],pr=cl[j-1];
+    if(c.cue||c.idx.length>=3)continue;
+    if(n&&!n.cue&&!c.para&&c.idx.length+n.idx.length<=N+2){n.idx=c.idx.concat(n.idx);cl.splice(j,1);j--}
+    else if(pr&&!pr.cue&&!pr.para&&pr.idx.length+c.idx.length<=N+2){pr.idx=pr.idx.concat(c.idx);pr.para=c.para;cl.splice(j,1);j--}
   }
-  return parts;
+  const lines=[];
+  for(const c of cl){
+    const L=c.idx.length;
+    if(c.cue||L<=N+1){lines.push(c.cue?{cue:true,idx:c.idx}:{idx:c.idx});continue}
+    const rows=Math.ceil(L/N);let at=0;
+    for(let r=0;r<rows;r++){const take=Math.ceil((L-at)/(rows-r));lines.push({idx:c.idx.slice(at,at+take)});at+=take}
+  }
+  lines.forEach((l,j)=>l.idx.forEach(k=>parts[k].line=j));
+  return lines;
 }
 
 let stream,ctx,an,buf,parts=[],i=-1,left=0,last=0,held=false,rec=null,chunks=[],t0=0,blob=null,url=null,lock=null,raf=0,phase='idle',spoke=0,noise=.002,timer=0,heard=0,deaf=false,stuck=0,recPeak=0,opened=0;
-const fit=()=>{const w=$('word');w.style.fontSize=opt.size+'px';const max=innerWidth-24,need=Math.max($('say').scrollWidth,$('orig').scrollWidth,$('next').scrollWidth);if(need>max)w.style.fontSize=Math.max(18,opt.size*max/need)+'px'};
-// big line = what to say (karaoke fill runs over it); above it the real word; below it the next one
-function show(k){
-  const p=parts[k],n=parts[k+1],lab=x=>x.cue?x.cue:(opt.pron?x.say:x.word);
-  const both=p&&!p.cue&&opt.pron&&p.say!==p.word;
-  $('word').className=p&&p.cue?'cue':'';
-  $('mood').textContent=p&&!p.cue?p.mood:'';
-  $('orig').textContent=both?p.word:'';
-  $('base').textContent=p?(p.cue||(opt.pron?p.say:p.word)):'';$('fill').textContent=p&&!p.cue?$('base').textContent:'';$('cuefill').style.width='0';
-  $('next').textContent=n&&(opt.nxt||n.cue)?lab(n):'';$('next').className=n&&n.cue?'cue':'';
-  $('fill').style.width='0';fit();
+let lines=[],shown=-1;
+const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function lineHtml(l,full){
+  if(!l)return '';
+  if(l.cue)return `<span class="e">${parts[l.idx[0]].cue}</span>`;
+  const pv=parts[l.idx[0]-1];let h='',m=pv&&!pv.cue?pv.mood:null;      // the face emoji appears only where the mood changes
+  for(const k of l.idx){
+    const p=parts[k],both=full&&opt.pron&&p.say!==p.word;
+    if(p.mood&&p.mood!==m)h+=`<span class="e">${p.mood}</span>`;m=p.mood;
+    h+=`<span class="w" data-k="${k}"><b>${esc(opt.pron?p.say:p.word)}</b>${both?`<i>${esc(p.word)}</i>`:''}</span>`;
+  }
+  return h;
 }
-function put(t){$('word').className='';$('mood').textContent=$('orig').textContent=$('next').textContent='';$('base').textContent=t;$('fill').textContent='';fit()}
+function fit(){
+  const P=$('panel');P.style.fontSize=opt.size+'px';
+  const max=innerWidth-44,need=Math.max($('cur').scrollWidth,$('n1').scrollWidth,$('n2').scrollWidth);
+  if(need>max)P.style.fontSize=Math.max(15,opt.size*max/need)+'px';
+}
+// current line on top with the spoken word lighting up; the next lines wait below it
+function show(k){
+  const p=parts[k];if(!p)return put('');
+  const j=p.line,L=lines[j];
+  if(j!==shown){
+    shown=j;
+    $('word').className=L.cue?'cue':'';$('cur').className='ln';
+    if(L.cue){$('cueemo').textContent=p.cue;$('cuefill').style.width='0'}
+    else $('cur').innerHTML=lineHtml(L,true);
+    $('n1').innerHTML=opt.nxt||L.cue||(lines[j+1]&&lines[j+1].cue)?lineHtml(lines[j+1],false):'';
+    $('n2').innerHTML=opt.nxt?lineHtml(lines[j+2],false):'';
+    fit();
+  }
+  for(const w of $('cur').querySelectorAll('.w')){const q=+w.dataset.k;w.className='w'+(q<k?' done':q===k?' cur':'');if(q===k)w.style.setProperty('--p','0%')}
+}
+function put(t){shown=-1;$('word').className='';$('cur').className='ln num';$('cur').textContent=t;$('n1').textContent=$('n2').textContent='';fit()}
 function note(t){$('st').textContent=t}
 async function openCam(){
   fail('');
   parts=parse($('text').value);
   if(!parts.length)return fail('Сначала вставь текст.');
+  lines=buildLines(parts,opt.per);shown=-1;
   if(!navigator.mediaDevices?.getUserMedia)return fail('Камера работает только по адресу https. Открой страницу в Safari по защищённой ссылке.');
   if(!window.MediaRecorder)return fail('Этот браузер не умеет записывать видео. Обнови iOS и открой в Safari.');
   $('open').disabled=true;
@@ -208,7 +254,7 @@ function tick(now){
   // the word waits for the voice; the pause after a phrase runs by itself
   // an action cue is a timed pause: it runs by itself, no voice needed
   if(!held&&p){if(p.cue||talking||left<=p.gap){left-=dt;stuck=0}else stuck+=dt}
-  if(p){const w=p.cue?p.fix:p.len*60/opt.speed;const f=Math.max(0,Math.min(1,1-(left-p.gap)/w))*100+'%';(p.cue?$('cuefill'):$('fill')).style.width=f}
+  if(p){const w=p.cue?p.fix:p.len*60/opt.speed;const f=Math.max(0,Math.min(1,1-(left-p.gap)/w))*100+'%';if(p.cue)$('cuefill').style.width=f;else{const w=$('cur').querySelector('.w.cur');if(w)w.style.setProperty('--p',f)}}
   if(p&&left<=0)go(i+1);
   note(`● ${((now-t0)/1000).toFixed(0)} с · ${Math.min(i+1,parts.length)}/${parts.length}`+(held?' · пауза':deaf&&opt.wait?' · голос не слышу, иду по скорости':stuck>2.5?' · жду голос · коснись экрана — следующее слово':''));
 }
