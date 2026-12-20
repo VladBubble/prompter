@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Суфлер">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="theme-color" content="#0e0e0f">
+<title>Суфлер</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0e0e0f;color:#f3f1ec;font:17px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button,textarea,input{font:inherit;color:inherit}
+button{border:0;border-radius:14px;padding:14px 16px;background:#26262a;min-height:48px}
+button:focus-visible,textarea:focus-visible{outline:2px solid #e08a4a}
+.main{background:#e08a4a;color:#17110c;font-weight:700}
+[hidden]{display:none!important}
+#edit{position:fixed;inset:0;display:flex;flex-direction:column;gap:12px;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 14px);overflow:auto}
+#edit h1{font-size:22px;margin:0}
+textarea{flex:1;min-height:170px;width:100%;resize:none;border:1px solid #38383d;border-radius:14px;background:#17171a;padding:14px;font-size:18px;user-select:text;-webkit-user-select:text}
+.row{display:flex;gap:10px}.row>*{flex:1}
+label{display:flex;align-items:center;justify-content:space-between;gap:14px}
+input[type=range]{flex:1;max-width:58%;accent-color:#e08a4a;height:36px}
+input[type=checkbox]{width:26px;height:26px;accent-color:#e08a4a}
+.note{color:#a8a59e;font-size:14px;margin:0}
+#err{color:#ffb4a0;margin:0}
+#cam{position:fixed;inset:0;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
+#live{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#word{position:absolute;left:0;right:0;top:12%;text-align:center;padding:0 12px;font-weight:800;line-height:1.1;color:#fff;text-shadow:0 0 3px #000,0 2px 10px #000,0 0 22px #000;pointer-events:none;white-space:nowrap}
+#hit{position:absolute;inset:0 0 150px}
+#bar{position:absolute;left:0;right:0;bottom:0;padding:12px 18px calc(env(safe-area-inset-bottom) + 18px);display:flex;align-items:center;justify-content:space-between;gap:12px}
+#bar button{background:#000a;min-width:92px}
+#rec{width:78px;height:78px;min-width:78px!important;border-radius:50%;border:5px solid #fff;background:#e5362e!important;padding:0}
+#rec.on{border-radius:24px}
+#stat{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 118px);text-align:center;font-size:14px;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000}
+#done{position:fixed;inset:0;background:#0e0e0f;display:flex;flex-direction:column;gap:12px;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 14px)}
+#play{flex:1;min-height:0;width:100%;border-radius:14px;background:#000}
+</style>
+</head>
+<body>
+<section id="edit">
+  <h1>Текст для записи</h1>
+  <textarea id="text" aria-label="Текст" placeholder="Вставь текст. Для английского с произношением: fined[файнд]"></textarea>
+  <div class="row"><button id="paste">Вставить</button><button id="clear">Очистить</button></div>
+  <label>Скорость <input id="speed" type="range" min="60" max="220" step="5"><span id="speedv"></span></label>
+  <label>Размер слов <input id="size" type="range" min="26" max="72" step="2"><span id="sizev"></span></label>
+  <label>Показывать по 2 слова <input id="two" type="checkbox"></label>
+  <label>Ждать, когда я молчу <input id="wait" type="checkbox"></label>
+  <label>Показывать произношение <input id="pron" type="checkbox"></label>
+  <p id="err" role="alert" hidden></p>
+  <button id="open" class="main">Открыть камеру</button>
+</section>
+<section id="cam" hidden>
+  <video id="live" autoplay muted playsinline></video>
+  <div id="hit"></div>
+  <div id="word"></div>
+  <div id="stat"></div>
+  <div id="bar"><button id="back">Текст</button><button id="rec" aria-label="Записать"></button><button id="hold">Пауза</button></div>
+</section>
+<section id="done" hidden>
+  <video id="play" controls playsinline></video>
+  <p class="note" id="info"></p>
+  <button id="share" class="main">Сохранить или отправить</button>
+  <button id="again">Записать ещё раз</button>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('tp_'+k);return v===null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('tp_'+k,JSON.stringify(v))}catch{}}};
+const opt={speed:store.get('speed',100),size:store.get('size',44),two:store.get('two',false),wait:store.get('wait',true),pron:store.get('pron',true),y:store.get('y',12)};
+$('text').value=store.get('text','');
+// text can arrive in the link: .../#t=<encoded text> (the part after # never leaves the phone)
+try{const m=location.hash.match(/[#&]t=([^&]+)/);if(m){$('text').value=decodeURIComponent(m[1]);store.set('text',$('text').value);history.replaceState(null,'',location.pathname)}}catch{}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+function showOpts(){for(const k of['speed','size']){$(k).value=opt[k]}$('speedv').textContent=opt.speed;$('sizev').textContent=opt.size;for(const k of['two','wait','pron'])$(k).checked=opt[k]}
+showOpts();
+for(const k of['speed','size'])$(k).oninput=e=>{opt[k]=+e.target.value;store.set(k,opt[k]);showOpts()};
+for(const k of['two','wait','pron'])$(k).onchange=e=>{opt[k]=e.target.checked;store.set(k,opt[k])};
+$('text').oninput=()=>store.set('text',$('text').value);
+$('clear').onclick=()=>{$('text').value='';store.set('text','');$('text').focus()};
+$('paste').onclick=async()=>{try{$('text').value=await navigator.clipboard.readText();store.set('text',$('text').value)}catch{fail('Нажми на поле и удерживай, потом «Вставить».')}};
+function fail(m){$('err').textContent=m;$('err').hidden=!m}
+
+// word[произношение]; a pause after punctuation; a longer one after a blank line
+function parse(src){
+  const out=[];
+  for(const para of src.split(/\n\s*\n/)){
+    const toks=para.match(/[^\s\[\]]+(?:\[[^\]]*\][.,!?;:…]*)?|\[[^\]]*\]/g)||[];
+    for(const t of toks){
+      const m=t.match(/^([^\[]*)\[([^\]]*)\](.*)$/);
+      const word=m?(m[1]+m[3]):t, say=m&&m[2]?m[2].trim()+m[3]:word;
+      if(!/[\p{L}\p{N}]/u.test(word+say)){if(out.length)out[out.length-1].gap=Math.max(out[out.length-1].gap,.25);continue}
+      out.push({word,say,gap:/[.!?…]["»”)]*$/.test(word)?.55:/[,;:]["»”)]*$/.test(word)?.25:0});
+    }
+    if(out.length)out[out.length-1].gap=Math.max(out[out.length-1].gap,.8);
+  }
+  const parts=[];
+  for(let i=0;i<out.length;i++){
+    const a=out[i],b=out[i+1],pair=opt.two&&b&&!a.gap;
+    const items=pair?[a,b]:[a]; if(pair)i++;
+    const text=items.map(x=>opt.pron?x.say:x.word).join(' ');
+    const len=items.reduce((s,x)=>s+Math.max(.6,Math.min(1.9,(x.say.replace(/[^\p{L}\p{N}]/gu,'').length+2)/7)),0);
+    parts.push({text,len,gap:items[items.length-1].gap});
+  }
+  return parts;
+}
+
+let stream,ctx,an,buf,parts=[],i=-1,left=0,last=0,held=false,rec=null,chunks=[],t0=0,blob=null,url=null,lock=null,raf=0,phase='idle',spoke=0,noise=.006,timer=0;
+const fit=()=>{const w=$('word');w.style.fontSize=opt.size+'px';const max=innerWidth-24;if(w.scrollWidth>max)w.style.fontSize=Math.max(18,opt.size*max/w.scrollWidth)+'px'};
+const put=t=>{$('word').textContent=t;fit()};
+async function openCam(){
+  fail('');
+  parts=parse($('text').value);
+  if(!parts.length)return fail('Сначала вставь текст.');
+  if(!navigator.mediaDevices?.getUserMedia)return fail('Камера работает только по адресу https. Открой страницу в Safari по защищённой ссылке.');
+  if(!window.MediaRecorder)return fail('Этот браузер не умеет записывать видео. Обнови iOS и открой в Safari.');
+  $('open').disabled=true;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},
+      audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  }catch(e){$('open').disabled=false;return fail(e.name==='NotAllowedError'?'Нет доступа к камере или микрофону. Разреши их в настройках Safari для этого сайта.':'Камера не открылась: '+e.name)}
+  $('open').disabled=false;
+  $('live').srcObject=stream;$('live').play().catch(()=>{});
+  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();
+  an=ctx.createAnalyser();an.fftSize=1024;buf=new Float32Array(an.fftSize);ctx.createMediaStreamSource(stream).connect(an);
+  stream.getTracks().forEach(t=>t.onended=()=>{if(phase==='rec')stop()});
+  $('edit').hidden=true;$('done').hidden=true;$('cam').hidden=false;phase='ready';
+  $('word').style.top=opt.y+'%';put(parts[0].text);
+  $('live').onloadedmetadata=$('live').onresize=ready;ready();
+  try{lock=await navigator.wakeLock?.request('screen')}catch{}
+}
+function ready(){if(phase==='ready')$('stat').textContent=`${$('live').videoWidth}×${$('live').videoHeight} · ${parts.length} слов · слово можно двигать пальцем`}
+function closeCam(){clearInterval(timer);cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});stream=null;lock?.release?.();lock=null;phase='idle';$('rec').className='';$('cam').hidden=true}
+function level(){an.getFloatTimeDomainData(buf);let s=0;for(const x of buf)s+=x*x;return Math.sqrt(s/buf.length)}
+function tick(now){
+  if(phase!=='rec')return;
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  const l=level();noise=l<noise?l*.3+noise*.7:noise+(l-noise)*dt*.03;
+  if(l>Math.max(.012,noise*2.6))spoke=now;
+  const talking=!opt.wait||now-spoke<380;
+  const p=parts[i];
+  // the gap after a phrase runs even in silence, the word itself waits for the voice
+  if(!held&&p&&(talking||left<=p.gap))left-=dt;
+  if(p&&left<=0){i++;if(parts[i]){left=dur(parts[i]);put(parts[i].text)}else put('')}
+  $('stat').textContent=`● ${((now-t0)/1000).toFixed(0)} с · ${Math.min(i+1,parts.length)}/${parts.length}${held?' · пауза':''}`;
+  raf=requestAnimationFrame(tick);
+}
+const dur=p=>p.len*60/opt.speed+p.gap;
+function start(){
+  if(phase!=='ready')return;phase='count';let n=3;put(n);
+  timer=setInterval(()=>{n--;if(n)return put(n);clearInterval(timer);begin()},800);
+}
+function begin(){
+  const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  chunks=[];
+  try{rec=new MediaRecorder(stream,{...(type&&{mimeType:type}),videoBitsPerSecond:10e6,audioBitsPerSecond:192000})}
+  catch(e){closeCam();$('edit').hidden=false;return fail('Запись не началась: '+e.name)}
+  rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  rec.onstop=finish;rec.onerror=()=>stop();rec.start(1000);
+  phase='rec';held=false;$('hold').textContent='Пауза';$('rec').className='on';$('rec').setAttribute('aria-label','Остановить');
+  i=0;left=dur(parts[0]);put(parts[0].text);t0=last=performance.now();spoke=0;raf=requestAnimationFrame(tick);
+}
+function stop(){if(phase!=='rec')return;phase='stop';cancelAnimationFrame(raf);if(rec.state!=='inactive')rec.stop()}
+function finish(){
+  const secs=((performance.now()-t0)/1000).toFixed(0),type=(rec.mimeType||chunks[0]?.type||'video/mp4').split(';')[0];
+  const res=`${$('live').videoWidth}×${$('live').videoHeight}`;
+  blob=new Blob(chunks,{type});chunks=[];closeCam();
+  if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);$('play').src=url;
+  $('info').textContent=`${secs} с · ${res} · ${(blob.size/1e6).toFixed(0)} МБ. Слов в записи нет. Пока не сохранишь, видео есть только на этом экране.`;
+  $('done').hidden=false;
+}
+$('open').onclick=openCam;
+$('back').onclick=()=>{if(phase==='rec')return stop();closeCam();$('edit').hidden=false};
+$('rec').onclick=()=>phase==='rec'?stop():start();
+$('hold').onclick=()=>{if(phase!=='rec')return;held=!held;$('hold').textContent=held?'Дальше':'Пауза'};
+$('share').onclick=async()=>{
+  const d=new Date(),n=x=>String(x).padStart(2,'0');
+  const f=new File([blob],`take-${d.getFullYear()}${n(d.getMonth()+1)}${n(d.getDate())}-${n(d.getHours())}${n(d.getMinutes())}.${blob.type.includes('mp4')?'mp4':'webm'}`,{type:blob.type});
+  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=url;a.download=f.name;a.click();
+};
+$('again').onclick=()=>{if(!confirm('Записать заново? Несохранённое видео пропадёт.'))return;$('play').removeAttribute('src');blob=null;openCam().then(()=>{if(phase!=='ready'){$('done').hidden=true;$('edit').hidden=false}})};
+// drag the word up/down
+let dy=null;
+$('hit').onpointerdown=e=>{dy=e.clientY-opt.y*innerHeight/100;$('hit').setPointerCapture(e.pointerId)};
+$('hit').onpointermove=e=>{if(dy===null)return;opt.y=Math.max(4,Math.min(72,(e.clientY-dy)*100/innerHeight));$('word').style.top=opt.y+'%'};
+$('hit').onpointerup=$('hit').onpointercancel=()=>{dy=null;store.set('y',opt.y)};
+addEventListener('resize',fit);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&phase==='rec')stop()});
+</script>
+</body>
+</html>
