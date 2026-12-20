@@ -32,6 +32,12 @@ input[type=checkbox]{width:26px;height:26px;accent-color:#e08a4a}
 #cam{position:fixed;inset:0;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
 #live{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 #word{position:absolute;left:0;right:0;top:12%;text-align:center;padding:0 12px;font-weight:800;line-height:1.1;color:#fff;text-shadow:0 0 3px #000,0 2px 10px #000,0 0 22px #000;pointer-events:none;white-space:nowrap}
+#orig{font-size:.62em;font-weight:700;opacity:.92;margin-bottom:.12em}
+#say{position:relative;display:inline-block}
+#fill{position:absolute;left:0;top:0;width:0;overflow:hidden;white-space:nowrap;color:#ffae45;text-shadow:none}
+#next{font-size:.5em;font-weight:600;opacity:.6;margin-top:.3em}
+#mic{display:inline-block;width:10px;height:10px;border-radius:50%;background:#666;margin-right:6px;vertical-align:middle}
+#mic.on{background:#ffae45}
 #hit{position:absolute;inset:0 0 150px}
 #bar{position:absolute;left:0;right:0;bottom:0;padding:12px 18px calc(env(safe-area-inset-bottom) + 18px);display:flex;align-items:center;justify-content:space-between;gap:12px}
 #bar button{background:#000a;min-width:92px}
@@ -51,15 +57,16 @@ input[type=checkbox]{width:26px;height:26px;accent-color:#e08a4a}
   <label>Размер слов <input id="size" type="range" min="26" max="72" step="2"><span id="sizev"></span></label>
   <label>Показывать по 2 слова <input id="two" type="checkbox"></label>
   <label>Ждать, когда я молчу <input id="wait" type="checkbox"></label>
-  <label>Показывать произношение <input id="pron" type="checkbox"></label>
+  <label>Слово и произношение вместе <input id="pron" type="checkbox"></label>
+  <label>Показывать следующее слово <input id="nxt" type="checkbox"></label>
   <p id="err" role="alert" hidden></p>
   <button id="open" class="main">Открыть камеру</button>
 </section>
 <section id="cam" hidden>
   <video id="live" autoplay muted playsinline></video>
   <div id="hit"></div>
-  <div id="word"></div>
-  <div id="stat"></div>
+  <div id="word"><div id="orig"></div><div id="say"><span id="base"></span><span id="fill" aria-hidden="true"></span></div><div id="next"></div></div>
+  <div id="stat"><span id="mic"></span><span id="st"></span></div>
   <div id="bar"><button id="back">Текст</button><button id="rec" aria-label="Записать"></button><button id="hold">Пауза</button></div>
 </section>
 <section id="done" hidden>
@@ -71,15 +78,15 @@ input[type=checkbox]{width:26px;height:26px;accent-color:#e08a4a}
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('tp_'+k);return v===null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('tp_'+k,JSON.stringify(v))}catch{}}};
-const opt={speed:store.get('speed',100),size:store.get('size',44),two:store.get('two',false),wait:store.get('wait',true),pron:store.get('pron',true),y:store.get('y',12)};
+const opt={speed:store.get('speed',100),size:store.get('size',44),two:store.get('two',false),wait:store.get('wait',true),pron:store.get('pron',true),nxt:store.get('nxt',true),y:store.get('y',12)};
 $('text').value=store.get('text','');
 // text can arrive in the link: .../#t=<encoded text> (the part after # never leaves the phone)
 try{const m=location.hash.match(/[#&]t=([^&]+)/);if(m){$('text').value=decodeURIComponent(m[1]);store.set('text',$('text').value);history.replaceState(null,'',location.pathname)}}catch{}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-function showOpts(){for(const k of['speed','size']){$(k).value=opt[k]}$('speedv').textContent=opt.speed;$('sizev').textContent=opt.size;for(const k of['two','wait','pron'])$(k).checked=opt[k]}
+function showOpts(){for(const k of['speed','size']){$(k).value=opt[k]}$('speedv').textContent=opt.speed;$('sizev').textContent=opt.size;for(const k of['two','wait','pron','nxt'])$(k).checked=opt[k]}
 showOpts();
 for(const k of['speed','size'])$(k).oninput=e=>{opt[k]=+e.target.value;store.set(k,opt[k]);showOpts()};
-for(const k of['two','wait','pron'])$(k).onchange=e=>{opt[k]=e.target.checked;store.set(k,opt[k])};
+for(const k of['two','wait','pron','nxt'])$(k).onchange=e=>{opt[k]=e.target.checked;store.set(k,opt[k])};
 $('text').oninput=()=>store.set('text',$('text').value);
 $('clear').onclick=()=>{$('text').value='';store.set('text','');$('text').focus()};
 $('paste').onclick=async()=>{try{$('text').value=await navigator.clipboard.readText();store.set('text',$('text').value)}catch{fail('Нажми на поле и удерживай, потом «Вставить».')}};
@@ -102,22 +109,34 @@ function parse(src){
   for(let i=0;i<out.length;i++){
     const a=out[i],b=out[i+1],pair=opt.two&&b&&!a.gap;
     const items=pair?[a,b]:[a]; if(pair)i++;
-    const text=items.map(x=>opt.pron?x.say:x.word).join(' ');
+    const word=items.map(x=>x.word).join(' '),say=items.map(x=>x.say).join(' ');
     const len=items.reduce((s,x)=>s+Math.max(.6,Math.min(1.9,(x.say.replace(/[^\p{L}\p{N}]/gu,'').length+2)/7)),0);
-    parts.push({text,len,gap:items[items.length-1].gap});
+    parts.push({word,say,text:say,len,gap:items[items.length-1].gap});
   }
   return parts;
 }
 
-let stream,ctx,an,buf,parts=[],i=-1,left=0,last=0,held=false,rec=null,chunks=[],t0=0,blob=null,url=null,lock=null,raf=0,phase='idle',spoke=0,noise=.006,timer=0;
-const fit=()=>{const w=$('word');w.style.fontSize=opt.size+'px';const max=innerWidth-24;if(w.scrollWidth>max)w.style.fontSize=Math.max(18,opt.size*max/w.scrollWidth)+'px'};
-const put=t=>{$('word').textContent=t;fit()};
+let stream,ctx,an,buf,parts=[],i=-1,left=0,last=0,held=false,rec=null,chunks=[],t0=0,blob=null,url=null,lock=null,raf=0,phase='idle',spoke=0,noise=.002,timer=0,heard=0,deaf=false,stuck=0;
+const fit=()=>{const w=$('word');w.style.fontSize=opt.size+'px';const max=innerWidth-24,need=Math.max($('say').scrollWidth,$('orig').scrollWidth,$('next').scrollWidth);if(need>max)w.style.fontSize=Math.max(18,opt.size*max/need)+'px'};
+// big line = what to say (karaoke fill runs over it); above it the real word; below it the next one
+function show(k){
+  const p=parts[k],n=parts[k+1];
+  const both=p&&opt.pron&&p.say!==p.word;
+  $('orig').textContent=both?p.word:'';
+  $('base').textContent=$('fill').textContent=p?(opt.pron?p.say:p.word):'';
+  $('next').textContent=opt.nxt&&n?(opt.pron?n.say:n.word):'';
+  $('fill').style.width='0';fit();
+}
+function put(t){$('orig').textContent=$('next').textContent='';$('base').textContent=t;$('fill').textContent='';fit()}
+function note(t){$('st').textContent=t}
 async function openCam(){
   fail('');
   parts=parse($('text').value);
   if(!parts.length)return fail('Сначала вставь текст.');
   if(!navigator.mediaDevices?.getUserMedia)return fail('Камера работает только по адресу https. Открой страницу в Safari по защищённой ссылке.');
   if(!window.MediaRecorder)return fail('Этот браузер не умеет записывать видео. Обнови iOS и открой в Safari.');
+  // the audio meter must be started inside the tap itself: after the permission dialog iOS no longer allows it
+  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch{}
   $('open').disabled=true;
   try{
     stream=await navigator.mediaDevices.getUserMedia({
@@ -126,33 +145,44 @@ async function openCam(){
   }catch(e){$('open').disabled=false;return fail(e.name==='NotAllowedError'?'Нет доступа к камере или микрофону. Разреши их в настройках Safari для этого сайта.':'Камера не открылась: '+e.name)}
   $('open').disabled=false;
   $('live').srcObject=stream;$('live').play().catch(()=>{});
-  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();
-  an=ctx.createAnalyser();an.fftSize=1024;buf=new Float32Array(an.fftSize);ctx.createMediaStreamSource(stream).connect(an);
+  try{an=ctx.createAnalyser();an.fftSize=1024;buf=new Float32Array(an.fftSize);ctx.createMediaStreamSource(stream).connect(an)}catch{an=null}
   stream.getTracks().forEach(t=>t.onended=()=>{if(phase==='rec')stop()});
   $('edit').hidden=true;$('done').hidden=true;$('cam').hidden=false;phase='ready';
-  $('word').style.top=opt.y+'%';put(parts[0].text);
+  noise=.002;heard=0;deaf=false;spoke=0;
+  $('word').style.top=opt.y+'%';show(0);
   $('live').onloadedmetadata=$('live').onresize=ready;ready();
+  last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(tick);
   try{lock=await navigator.wakeLock?.request('screen')}catch{}
 }
-function ready(){if(phase==='ready')$('stat').textContent=`${$('live').videoWidth}×${$('live').videoHeight} · ${parts.length} слов · слово можно двигать пальцем`}
+function ready(){if(phase==='ready')note(`${$('live').videoWidth}×${$('live').videoHeight} · ${parts.length} слов · скажи что-нибудь: точка слева должна загораться`)}
 function closeCam(){clearInterval(timer);cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});stream=null;lock?.release?.();lock=null;phase='idle';$('rec').className='';$('cam').hidden=true}
-function level(){an.getFloatTimeDomainData(buf);let s=0;for(const x of buf)s+=x*x;return Math.sqrt(s/buf.length)}
+function level(){if(!an||ctx.state!=='running')return -1;an.getFloatTimeDomainData(buf);let s=0;for(const x of buf)s+=x*x;return Math.sqrt(s/buf.length)}
+function go(k){i=k;stuck=0;if(parts[i]){left=dur(parts[i]);show(i)}else{left=0;put('')}}
 function tick(now){
-  if(phase!=='rec')return;
-  const dt=Math.min(.1,(now-last)/1000);last=now;
-  const l=level();noise=l<noise?l*.3+noise*.7:noise+(l-noise)*dt*.03;
-  if(l>Math.max(.012,noise*2.6))spoke=now;
-  const talking=!opt.wait||now-spoke<380;
-  const p=parts[i];
-  // the gap after a phrase runs even in silence, the word itself waits for the voice
-  if(!held&&p&&(talking||left<=p.gap))left-=dt;
-  if(p&&left<=0){i++;if(parts[i]){left=dur(parts[i]);put(parts[i].text)}else put('')}
-  $('stat').textContent=`● ${((now-t0)/1000).toFixed(0)} с · ${Math.min(i+1,parts.length)}/${parts.length}${held?' · пауза':''}`;
+  if(phase==='idle'||phase==='stop')return;
   raf=requestAnimationFrame(tick);
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  // voice meter runs from the moment the camera opens, so the noise floor is known before the first word
+  const l=level();
+  if(l>1e-5){heard=now;noise=l<noise?noise*.9+l*.1:Math.min(.02,noise+(l-noise)*dt*(l>Math.max(.004,noise*2.2)?.004:.05))}   // speech itself barely moves the noise floor
+  if(l>Math.max(.004,noise*2.2))spoke=now;
+  const voice=now-spoke<450;
+  $('mic').className=voice?'on':'';
+  if(phase!=='rec')return;
+  // no signal from the microphone meter at all -> do not hang, run by speed
+  if(!deaf&&l<=1e-5&&now-Math.max(heard,t0)>1500){deaf=true;try{ctx.resume()}catch{}}
+  if(deaf&&l>1e-5)deaf=false;
+  const talking=!opt.wait||deaf||voice;
+  const p=parts[i];
+  // the word waits for the voice; the pause after a phrase runs by itself
+  if(!held&&p){if(talking||left<=p.gap){left-=dt;stuck=0}else stuck+=dt}
+  if(p){const w=p.len*60/opt.speed;$('fill').style.width=Math.max(0,Math.min(1,1-(left-p.gap)/w))*100+'%'}
+  if(p&&left<=0)go(i+1);
+  note(`● ${((now-t0)/1000).toFixed(0)} с · ${Math.min(i+1,parts.length)}/${parts.length}`+(held?' · пауза':deaf&&opt.wait?' · голос не слышу, иду по скорости':stuck>2.5?' · жду голос · коснись экрана — следующее слово':''));
 }
 const dur=p=>p.len*60/opt.speed+p.gap;
 function start(){
-  if(phase!=='ready')return;phase='count';let n=3;put(n);
+  if(phase!=='ready')return;try{ctx.resume()}catch{}phase='count';let n=3;put(n);
   timer=setInterval(()=>{n--;if(n)return put(n);clearInterval(timer);begin()},800);
 }
 function begin(){
@@ -163,7 +193,7 @@ function begin(){
   rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
   rec.onstop=finish;rec.onerror=()=>stop();rec.start(1000);
   phase='rec';held=false;$('hold').textContent='Пауза';$('rec').className='on';$('rec').setAttribute('aria-label','Остановить');
-  i=0;left=dur(parts[0]);put(parts[0].text);t0=last=performance.now();spoke=0;raf=requestAnimationFrame(tick);
+  t0=performance.now();spoke=0;go(0);
 }
 function stop(){if(phase!=='rec')return;phase='stop';cancelAnimationFrame(raf);if(rec.state!=='inactive')rec.stop()}
 function finish(){
@@ -186,10 +216,11 @@ $('share').onclick=async()=>{
 };
 $('again').onclick=()=>{if(!confirm('Записать заново? Несохранённое видео пропадёт.'))return;$('play').removeAttribute('src');blob=null;openCam().then(()=>{if(phase!=='ready'){$('done').hidden=true;$('edit').hidden=false}})};
 // drag the word up/down
-let dy=null;
-$('hit').onpointerdown=e=>{dy=e.clientY-opt.y*innerHeight/100;$('hit').setPointerCapture(e.pointerId)};
-$('hit').onpointermove=e=>{if(dy===null)return;opt.y=Math.max(4,Math.min(72,(e.clientY-dy)*100/innerHeight));$('word').style.top=opt.y+'%'};
-$('hit').onpointerup=$('hit').onpointercancel=()=>{dy=null;store.set('y',opt.y)};
+let dy=null,py=0,pt=0;
+$('hit').onpointerdown=e=>{dy=e.clientY-opt.y*innerHeight/100;py=e.clientY;pt=performance.now();$('hit').setPointerCapture(e.pointerId)};
+$('hit').onpointermove=e=>{if(dy===null||Math.abs(e.clientY-py)<10)return;opt.y=Math.max(4,Math.min(72,(e.clientY-dy)*100/innerHeight));$('word').style.top=opt.y+'%'};
+$('hit').onpointerup=e=>{const tap=dy!==null&&Math.abs(e.clientY-py)<10&&performance.now()-pt<400;dy=null;store.set('y',opt.y);if(tap&&phase==='rec'&&parts[i])go(i+1)};
+$('hit').onpointercancel=()=>{dy=null};
 addEventListener('resize',fit);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&phase==='rec')stop()});
 </script>

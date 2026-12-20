@@ -1,5 +1,5 @@
 // offline copy: the page keeps working without internet; a newer version is picked up on the next open
-const C='prompter-v1';
+const C='prompter-v2';
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','manifest.json','icon.png'])))});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{
