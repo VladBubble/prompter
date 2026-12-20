@@ -80,8 +80,18 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('tp_'+k);return v===null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('tp_'+k,JSON.stringify(v))}catch{}}};
 const opt={speed:store.get('speed',100),size:store.get('size',44),two:store.get('two',false),wait:store.get('wait',true),pron:store.get('pron',true),nxt:store.get('nxt',true),y:store.get('y',12)};
 $('text').value=store.get('text','');
+// opened inside an app's built-in browser (Telegram etc.) -> jump to real Safari, the camera works properly only there
+const inApp=/iPhone|iPad|iPod/.test(navigator.userAgent)&&!/Safari\//.test(navigator.userAgent)&&!navigator.standalone;
+if(inApp){
+  const u='x-safari-'+location.href;
+  const d=document.createElement('a');d.href=u;d.textContent='Открыть в Safari';d.className='main';
+  d.style.cssText='position:fixed;left:16px;right:16px;top:40%;z-index:9;display:block;text-align:center;padding:18px;border-radius:14px;text-decoration:none;font-size:20px';
+  const bg=document.createElement('div');bg.style.cssText='position:fixed;inset:0;z-index:8;background:#0e0e0f';
+  document.body.append(bg,d);
+  location.href=u;
+}
 // text can arrive in the link: .../#t=<encoded text> (the part after # never leaves the phone)
-try{const m=location.hash.match(/[#&]t=([^&]+)/);if(m){$('text').value=decodeURIComponent(m[1]);store.set('text',$('text').value);history.replaceState(null,'',location.pathname)}}catch{}
+try{const m=location.hash.match(/[#&]t=([^&]+)/);if(m){$('text').value=decodeURIComponent(m[1]);store.set('text',$('text').value);if(!inApp)history.replaceState(null,'',location.pathname)}}catch{}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function showOpts(){for(const k of['speed','size']){$(k).value=opt[k]}$('speedv').textContent=opt.speed;$('sizev').textContent=opt.size;for(const k of['two','wait','pron','nxt'])$(k).checked=opt[k]}
 showOpts();
