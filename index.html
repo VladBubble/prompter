@@ -166,7 +166,7 @@ function buildLines(parts,N){
 }
 
 let stream,ctx,an,buf,parts=[],i=-1,left=0,last=0,held=false,rec=null,chunks=[],t0=0,blob=null,url=null,lock=null,raf=0,phase='idle',spoke=0,noise=.002,timer=0,heard=0,deaf=false,stuck=0,recPeak=0,opened=0;
-let lines=[],shown=-1;
+let lines=[],shown=-1,lineAt=0;
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // the screen carries only this: the word, its pronunciation right under it, and a face emoji where the mood changes
 function lineHtml(l){
@@ -210,7 +210,7 @@ async function openCam(){
   $('open').disabled=true;
   try{
     stream=await navigator.mediaDevices.getUserMedia({
-      video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},
+      video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}},
       audio:true});   // default voice capture: the path every call app uses; raw mode gave silent recordings on iPhone
   }catch(e){$('open').disabled=false;return fail(e.name==='NotAllowedError'?'Нет доступа к камере или микрофону. Разреши их в настройках Safari для этого сайта.':'Камера не открылась: '+e.name)}
   $('open').disabled=false;
@@ -227,7 +227,7 @@ async function openCam(){
 }
 function closeCam(){clearInterval(timer);cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});stream=null;lock?.release?.();lock=null;phase='idle';$('rec').className='';$('cam').classList.remove('rec');$('cam').hidden=true}
 function level(){if(!an||ctx.state!=='running')return -1;an.getFloatTimeDomainData(buf);let s=0;for(const x of buf)s+=x*x;return Math.sqrt(s/buf.length)}
-function go(k){i=k;stuck=0;if(parts[i]){left=dur(parts[i]);show(i)}else{left=0;put('')}}
+function go(k){if(parts[k]&&parts[i]&&parts[k].line!==parts[i].line)lineAt=performance.now();i=k;stuck=0;if(parts[i]){left=dur(parts[i]);show(i)}else{left=0;put('')}}
 function tick(now){
   if(phase==='idle'||phase==='stop')return;
   raf=requestAnimationFrame(tick);
@@ -249,6 +249,8 @@ function tick(now){
   // an action cue is a timed pause: it runs by itself, no voice needed
   if(!held&&p){if(p.cue||talking||left<=p.gap){left-=dt;stuck=0}else stuck+=dt}
   if(p){const w=p.cue?p.fix:p.len*60/opt.speed;const f=Math.max(0,Math.min(1,1-(left-p.gap)/w))*100+'%';if(!p.cue){const w=$('cur').querySelector('.w.cur');if(w)w.style.setProperty('--p',f)}}
+  // a new line comes only after he finished the current one: a pause in the voice after speaking (or a tap)
+  if(p&&left<=0&&!p.cue&&opt.wait&&!deaf&&parts[i+1]&&parts[i+1].line!==p.line&&!(spoke>lineAt&&now-spoke>350)){left=0;return}
   if(p&&left<=0)go(i+1);
   note(stuck>6?'коснись экрана — следующее слово':'');   // nothing else on the screen while recording
 }
@@ -260,7 +262,7 @@ function start(){
 function begin(){
   const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
   chunks=[];
-  try{rec=new MediaRecorder(stream,{...(type&&{mimeType:type}),videoBitsPerSecond:10e6,audioBitsPerSecond:192000})}
+  try{rec=new MediaRecorder(stream,{...(type&&{mimeType:type}),videoBitsPerSecond:6e6,audioBitsPerSecond:192000})}
   catch(e){closeCam();$('edit').hidden=false;return fail('Запись не началась: '+e.name)}
   rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
   rec.onstop=finish;rec.onerror=()=>stop();rec.start();recPeak=0;
