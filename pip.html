@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Суфлер поверх камеры</title>
+<style>body{margin:0;background:#0e0e0f;color:#f3f1ec;font:18px/1.4 -apple-system,system-ui,sans-serif;padding:20px}
+video{width:100%;border-radius:12px;background:#000}button{width:100%;margin:10px 0;padding:18px;border:0;border-radius:14px;font:inherit;font-weight:700;background:#e08a4a;color:#17110c}
+.alt{background:#26262a;color:#f3f1ec}p{color:#a8a59e;font-size:15px}</style></head>
+<body>
+<video id="v" playsinline muted controls></video>
+<button id="go">▶︎ Окошко поверх экрана</button>
+<button class="alt" id="sw"></button>
+<p>1. Нажми оранжевую кнопку — текст уйдёт в маленькое окошко.<br>2. Открой Камеру → «Видео» → фронталка. Окошко перетащи наверх, к объективу.<br>3. Пауза и перемотка — тапни по окошку.<br>Если окошко не появилось: запусти видео и смахни Safari вверх (на рабочий стол).</p>
+<script>
+const v=document.getElementById('v'),sw=document.getElementById('sw');
+let lang=(location.hash.match(/l=(ru|en)/)||[,'en'])[1];
+function load(){v.src='v/'+lang+'.mp4?2';sw.textContent=lang==='en'?'Переключить на русский текст':'Переключить на транскрипцию'}
+load();sw.onclick=()=>{lang=lang==='en'?'ru':'en';load()};
+document.getElementById('go').onclick=async()=>{
+  try{await v.play()}catch{}
+  try{
+    if(v.webkitSupportsPresentationMode&&v.webkitSupportsPresentationMode('picture-in-picture'))v.webkitSetPresentationMode('picture-in-picture');
+    else await v.requestPictureInPicture();
+  }catch(e){alert('Окошко не открылось: '+e.message+'. Запусти видео и смахни Safari вверх.')}
+};
+</script></body></html>
