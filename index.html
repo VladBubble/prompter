@@ -88,7 +88,7 @@ input[type=checkbox]{width:26px;height:26px;accent-color:#e08a4a}
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('tp_'+k);return v===null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('tp_'+k,JSON.stringify(v))}catch{}}};
-const opt={speed:store.get('speed',100),size:Math.min(60,store.get('size2',34)),per:store.get('per',4),wait:store.get('wait',true),pron:store.get('pron',true),nxt:store.get('nxt2',false),y:store.get('y',12)};
+const opt={speed:store.get('speed2',130),size:Math.min(60,store.get('size2',34)),per:store.get('per2',3),wait:store.get('wait',true),pron:store.get('pron',true),nxt:store.get('nxt2',false),y:store.get('y2',2)};
 $('text').value=store.get('text','');
 // opened inside an app's built-in browser (Telegram etc.) -> jump to real Safari, the camera works properly only there
 const inApp=/iPhone|iPad|iPod/.test(navigator.userAgent)&&!/Safari\//.test(navigator.userAgent)&&!navigator.standalone;
@@ -105,7 +105,7 @@ try{const m=location.hash.match(/[#&]t=([^&]+)/);if(m){$('text').value=decodeURI
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function showOpts(){for(const k of['speed','size','per']){$(k).value=opt[k];$(k+'v').textContent=opt[k]}for(const k of['wait','pron','nxt'])$(k).checked=opt[k]}
 showOpts();
-for(const k of['speed','size','per'])$(k).oninput=e=>{opt[k]=+e.target.value;store.set(k==='size'?'size2':k,opt[k]);showOpts()};
+for(const k of['speed','size','per'])$(k).oninput=e=>{opt[k]=+e.target.value;store.set(k==='size'?'size2':k==='per'?'per2':k==='speed'?'speed2':k,opt[k]);showOpts()};
 for(const k of['wait','pron','nxt'])$(k).onchange=e=>{opt[k]=e.target.checked;store.set(k==='nxt'?'nxt2':k,opt[k])};
 $('text').oninput=()=>store.set('text',$('text').value);
 $('clear').onclick=()=>{$('text').value='';store.set('text','');$('text').focus()};
@@ -131,11 +131,11 @@ function parse(src){
       const m=t.match(/^([^\[]*)\[([^\]]*)\](.*)$/);
       const word=m?(m[1]+m[3]):t, say=m&&m[2]?m[2].trim()+m[3]:word;
       if(!/[\p{L}\p{N}]/u.test(word+say)){if(out.length&&!out[out.length-1].cue)out[out.length-1].gap=Math.max(out[out.length-1].gap,.25);continue}
-      out.push({word,say,mood,gap:/[.!?…]["»”)]*$/.test(word)?.55:/[,;:]["»”)]*$/.test(word)?.25:0});
+      out.push({word,say,mood,gap:/[.!?…]["»”)]*$/.test(word)?.3:/[,;:]["»”)]*$/.test(word)?.12:0});
     }
-    const l=out[out.length-1];if(l&&!l.cue)l.gap=Math.max(l.gap,.8);
+    const l=out[out.length-1];if(l&&!l.cue)l.gap=Math.max(l.gap,.5);
   }
-  for(const x of out)if(!x.cue)x.len=Math.max(.6,Math.min(1.9,(x.say.replace(/[^\p{L}\p{N}]/gu,'').length+2)/7));
+  for(const x of out)if(!x.cue)x.len=Math.max(.35,Math.min(1.3,(x.say.replace(/[^\p{L}\p{N}]/gu,'').length+1)/9));
   return out;
 }
 // a normal teleprompter line: 3+ words, cut at the end of a sentence or a comma, never one lonely word
@@ -145,7 +145,7 @@ function buildLines(parts,N){
   parts.forEach((p,k)=>{
     if(p.cue){if(cur.length)cl.push({idx:cur,para:false});cur=[];cl.push({cue:true,idx:[k],para:true});return}
     cur.push(k);
-    if(p.gap>=.55){cl.push({idx:cur,para:p.gap>=.8});cur=[]}
+    if(p.gap>=.3){cl.push({idx:cur,para:p.gap>=.5});cur=[]}
   });
   if(cur.length)cl.push({idx:cur,para:true});
   for(let j=0;j<cl.length;j++){
@@ -177,13 +177,13 @@ function lineHtml(l){
     const p=parts[k],two=opt.pron&&p.say!==p.word;
     if(p.mood&&p.mood!==m)h+=`<span class="e">${p.mood}</span>`;m=p.mood;
     const top=two?esc(p.word.replace(/[.,!?;:…]+$/,'')):'',main=esc(opt.pron?p.say:p.word);
-    h+=`<span class="w" data-k="${k}">${two?`<i data-t="${top}">${top}</i>`:''}<b data-t="${main}">${main}</b></span>`;
+    h+=`<span class="w" data-k="${k}"><b data-t="${main}">${main}</b></span>`;
   }
   return h;
 }
 function fit(){
   const P=$('panel');P.style.fontSize=opt.size+'px';
-  const max=innerWidth-24,need=Math.max($('cur').scrollWidth,$('n1').scrollWidth);
+  const max=innerWidth*.62,need=Math.max($('cur').scrollWidth,$('n1').scrollWidth);
   if(need>max)P.style.fontSize=Math.max(15,opt.size*max/need)+'px';
 }
 function show(k){
@@ -236,7 +236,7 @@ function tick(now){
   const l=level();
   if(l>1e-5){heard=now;noise=l<noise?noise*.9+l*.1:Math.min(.02,noise+(l-noise)*dt*(l>Math.max(.004,noise*2.2)?.004:.05))}   // speech itself barely moves the noise floor
   if(l>Math.max(.004,noise*2.2))spoke=now;
-  const voice=now-spoke<450;
+  const voice=now-spoke<1200;   // a breath between words is still speech
   if(phase==='ready'&&!heard&&now-opened>3000)note('⚠️ Микрофон молчит. Нажми «Текст» и открой камеру заново');
   if(phase!=='rec')return;
   if(l>recPeak)recPeak=l;
@@ -305,8 +305,8 @@ $('again').onclick=()=>{if(!confirm('Записать заново? Несохр
 // drag the word up/down
 let dy=null,py=0,pt=0;
 $('hit').onpointerdown=e=>{dy=e.clientY-opt.y*innerHeight/100;py=e.clientY;pt=performance.now();$('hit').setPointerCapture(e.pointerId)};
-$('hit').onpointermove=e=>{if(dy===null||Math.abs(e.clientY-py)<10)return;opt.y=Math.max(4,Math.min(72,(e.clientY-dy)*100/innerHeight));$('word').style.top=opt.y+'%'};
-$('hit').onpointerup=e=>{const tap=dy!==null&&Math.abs(e.clientY-py)<10&&performance.now()-pt<400;dy=null;store.set('y',opt.y);if(tap&&phase==='rec'&&parts[i])go(i+1)};
+$('hit').onpointermove=e=>{if(dy===null||Math.abs(e.clientY-py)<10)return;opt.y=Math.max(0,Math.min(72,(e.clientY-dy)*100/innerHeight));$('word').style.top=opt.y+'%'};
+$('hit').onpointerup=e=>{const tap=dy!==null&&Math.abs(e.clientY-py)<10&&performance.now()-pt<400;dy=null;store.set('y2',opt.y);if(tap&&phase==='rec'&&parts[i])go(i+1)};
 $('hit').onpointercancel=()=>{dy=null};
 addEventListener('resize',fit);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&phase==='rec')stop()});
