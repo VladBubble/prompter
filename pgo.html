@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Суфлер</title>
+<style>html,body{margin:0;height:100%;background:#0e0e0f;color:#f3f1ec;font:18px/1.4 -apple-system,system-ui,sans-serif}
+main{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px}
+a{display:block;text-align:center;padding:18px;border-radius:14px;text-decoration:none;font-weight:700}
+#s{background:#e08a4a;color:#17110c;font-size:20px}#h{background:#26262a;color:#f3f1ec}p{color:#a8a59e;font-size:15px;margin:0;text-align:center}</style></head>
+<body><main>
+<a id="s">Открыть в Safari</a>
+<a id="h">Я уже в Safari — продолжить</a>
+<p>Камера и звук работают правильно только в Safari.</p>
+</main>
+<script>
+// always leave the in-app browser: no guessing where we are
+var base=location.href.replace(/pgo\.html.*$/,'')+'pip.html',hash=location.hash;
+document.getElementById('s').href='x-safari-'+base+hash;
+document.getElementById('h').href=base+hash;
+location.href='x-safari-'+base+hash;
+</script></body></html>
